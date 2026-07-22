@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HOC Simulation – Electronic Patient Record</title>
+<style>
+  /* ── Design tokens ── */
+  :root {
+    --navy:      #003087;   /* Barts blue */
+    --teal:      #00837A;   /* clinical accent */
+    --red:       #C0392B;   /* alert */
+    --amber:     #E67E22;   /* warning */
+    --green:     #1E7F4E;   /* safe/normal */
+    --bg:        #F4F6F9;
+    --surface:   #FFFFFF;
+    --border:    #D0D7E2;
+    --text:      #1A1F2E;
+    --muted:     #6B7A99;
+    --sim-bar:   #FFD700;   /* simulation warning stripe */
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ── Simulation banner ── */
+  .sim-banner {
+    background: var(--sim-bar);
+    color: #000;
+    text-align: center;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    padding: 8px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-bottom: 2px solid #B8A000;
+  }
+
+  /* ── Top nav ── */
+  .top-nav {
+    background: var(--navy);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 20px;
+    position: sticky;
+    top: 37px;
+    z-index: 99;
+  }
+  .top-nav .logo {
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .top-nav .logo span { color: var(--sim-bar); }
+  .top-nav .nav-label {
+    font-size: 12px;
+    color: rgba(255,255,255,0.6);
+    margin-left: auto;
+  }
+
+  /* ── Patient tabs ── */
+  .patient-tabs {
+    display: flex;
+    background: #fff;
+    border-bottom: 2px solid var(--navy);
+    padding: 0 20px;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .pt-tab {
+    padding: 10px 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+    transition: all 0.15s;
+    border-top: none;
+    background: none;
+    border-left: none;
+    border-right: none;
+  }
+  .pt-tab:hover { color: var(--navy); }
+  .pt-tab.active {
+    color: var(--navy);
+    border-bottom-color: var(--navy);
+  }
+
+  /* ── Patient panel ── */
+  .patient-panel { display: none; }
+  .patient-panel.active { display: block; }
+
+  /* ── Patient header ── */
+  .pt-header {
+    background: var(--navy);
+    color: #fff;
+    padding: 14px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: center;
+  }
+  .pt-name { font-size: 20px; font-weight: 700; }
+  .pt-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }
+  .pt-meta-item { display: flex; flex-direction: column; }
+  .pt-meta-item .label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
+  .pt-meta-item .value { font-weight: 600; }
+  .ward-badge {
+    margin-left: auto;
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* ── NEWS bar ── */
+  .news-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 20px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .news-bar.news-0 { background: #E8F5E9; color: var(--green); }
+  .news-bar.news-low { background: #FFF8E1; color: var(--amber); }
+  .news-bar.news-high { background: #FEECEB; color: var(--red); }
+  .news-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    display: inline-block;
+  }
+  .news-0 .news-dot { background: var(--green); }
+  .news-low .news-dot { background: var(--amber); }
+  .news-high .news-dot { background: var(--red); }
+
+  /* ── Layout ── */
+  .layout {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 0;
+    min-height: calc(100vh - 160px);
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: #fff;
+    border-right: 1px solid var(--border);
+    padding: 16px 0;
+  }
+  .sidebar-section { margin-bottom: 4px; }
+  .sidebar-section-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 8px 16px 4px;
+  }
+  .sidebar-link {
+    display: block;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--text);
+    cursor: pointer;
+    border-left: 3px solid transparent;
+    text-decoration: none;
+    background: none;
+    border-top: none;
+    border-right: none;
+    border-bottom: none;
+    width: 100%;
+    text-align: left;
+    transition: all 0.12s;
+  }
+  .sidebar-link:hover { background: var(--bg); color: var(--navy); }
+  .sidebar-link.active {
+    background: #EEF2FF;
+    color: var(--navy);
+    border-left-color: var(--navy);
+    font-weight: 600;
+  }
+
+  /* ── Main content ── */
+  .main { padding: 20px; overflow-y: auto; }
+
+  /* ── Sections ── */
+  .content-section { display: none; }
+  .content-section.active { display: block; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .card-header {
+    background: var(--bg);
+    padding: 10px 16px;
+    font-weight: 700;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--navy);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-size: 11px;
+  }
+  .card-body { padding: 16px; }
+
+  /* ── Data grid ── */
+  .data-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+  }
+  .data-item { }
+  .data-item .di-label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 2px;
+  }
+  .data-item .di-value {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .data-item .di-value.flag-red { color: var(--red); }
+  .data-item .di-value.flag-amber { color: var(--amber); }
+  .data-item .di-value.flag-green { color: var(--green); }
+  .data-item .di-unit {
+    font-size: 11px;
+    color: var(--muted);
+    margin-left: 3px;
+  }
+
+  /* ── Ward round entry ── */
+  .wre {
+    border-left: 3px solid var(--teal);
+    padding: 12px 16px;
+    background: #F8FFFE;
+    margin-bottom: 12px;
+    border-radius: 0 6px 6px 0;
+  }
+  .wre-meta {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    display: flex;
+    gap: 16px;
+  }
+  .wre-meta strong { color: var(--text); }
+  .wre p { margin-bottom: 6px; }
+  .wre ul { margin: 6px 0 6px 20px; }
+  .wre ul li { margin-bottom: 3px; }
+
+  /* ── Alert box ── */
+  .alert-box {
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .alert-box.red { background: #FEECEB; border: 1px solid #F5C6C2; color: var(--red); }
+  .alert-box.amber { background: #FFF8E1; border: 1px solid #FFE0A0; color: var(--amber); }
+  .alert-box.blue { background: #EEF2FF; border: 1px solid #C0CCF0; color: var(--navy); }
+  .alert-box .ai { font-size: 18px; }
+
+  /* ── Drug chart ── */
+  .drug-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .drug-table th {
+    background: var(--navy);
+    color: #fff;
+    padding: 8px 10px;
+    text-align: left;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .drug-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drug-table tr:last-child td { border-bottom: none; }
+  .drug-table tr:nth-child(even) td { background: #F8F9FB; }
+  .drug-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .db-regular { background: #E3F2FD; color: #1565C0; }
+  .db-prn { background: #F3E5F5; color: #6A1B9A; }
+  .db-stat { background: #FFF9C4; color: #827717; }
+  .db-nkda { background: #E8F5E9; color: var(--green); }
+
+  /* ── Obs chart ── */
+  .obs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .obs-cell {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+  }
+  .obs-cell .oc-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .obs-cell .oc-value { font-size: 22px; font-weight: 700; }
+  .obs-cell .oc-unit { font-size: 11px; color: var(--muted); }
+  .obs-cell.oc-red { border-color: var(--red); background: #FEECEB; }
+  .obs-cell.oc-red .oc-value { color: var(--red); }
+  .obs-cell.oc-amber { border-color: var(--amber); background: #FFF8E1; }
+  .obs-cell.oc-amber .oc-value { color: var(--amber); }
+  .obs-cell.oc-green { border-color: var(--green); background: #E8F5E9; }
+  .obs-cell.oc-green .oc-value { color: var(--green); }
+
+  /* ── Divider ── */
+  .section-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 16px 0;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 700px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding: 0;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-section { display: flex; }
+    .sidebar-section-title { display: none; }
+    .sidebar-link {
+      white-space: nowrap;
+      border-left: none;
+      border-bottom: 3px solid transparent;
+      padding: 10px 14px;
+    }
+    .sidebar-link.active { border-bottom-color: var(--navy); border-left: none; }
+    .pt-header { padding: 12px 14px; gap: 12px; }
+    .pt-name { font-size: 17px; }
+    .ward-badge { display: none; }
+    .main { padding: 14px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sim-banner">⚠ SIMULATION EXERCISE — NOT REAL PATIENT RECORDS — DO NOT REMOVE FROM WARD ⚠</div>
+
+<nav class="top-nav">
+  <div class="logo">Barts Health <span>SIM</span> EPR</div>
+  <div class="nav-label">Hour on Call · FY1 Preparation Day</div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════
+     PATIENT TABS
+════════════════════════════════════════════════════════ -->
+<div class="patient-tabs">
+  <button class="pt-tab active" onclick="switchPatient('p1', this)">Alana Thompson · 13E</button>
+  <button class="pt-tab" onclick="switchPatient('p2', this)">Jessica Radikovic · 11E</button>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PATIENT 1 — ALANA THOMPSON (Scenario 1)
+════════════════════════════════════════════════════════ -->
+<div id="p1" class="patient-panel active">
+
+  <div class="pt-header">
+    <div>
+      <div class="pt-name">Alana Thompson</div>
+      <div style="font-size:12px;opacity:0.7;margin-top:2px;">Female · DOB: 01/01/1989 · Age: 37</div>
+    </div>
+    <div class="pt-meta">
+      <div class="pt-meta-item"><span class="label">Hospital No</span><span class="value">9775577</span></div>
+      <div class="pt-meta-item"><span class="label">Consultant</span><span class="value">Dr Hanson</span></div>
+      <div class="pt-meta-item"><span class="label">Admission</span><span class="value">Today (elective)</span></div>
+      <div class="pt-meta-item"><span class="label">Specialty</span><span class="value">General Surgery</span></div>
+    </div>
+    <div class="ward-badge">🏥 Ward 13E</div>
+  </div>
+
+  <div class="news-bar news-0">
+    <span class="news-dot"></span>
+    NEWS Score: 0 — Stable
+    &nbsp;·&nbsp; NBM from midnight
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar" id="p1-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Patient</div>
+        <button class="sidebar-link active" onclick="switchSection('p1','overview',this)">Overview</button>
+        <button class="sidebar-link" onclick="switchSection('p1','obs',this)">Observations</button>
+        <button class="sidebar-link" onclick="switchSection('p1','notes',this)">Ward Notes</button>
+        <button class="sidebar-link" onclick="switchSection('p1','drugs',this)">Drug Chart</button>
+        <button class="sidebar-link" onclick="switchSection('p1','results',this)">Results</button>
+      </div>
+    </aside>
+
+    <main class="main">
+
+      <!-- OVERVIEW -->
+      <div id="p1-overview" class="content-section active">
+
+        <div class="alert-box blue">
+          <span class="ai">📋</span>
+          <div><strong>Current task:</strong> Patient is NBM ahead of theatre tomorrow for incision &amp; drainage of axillary abscess. She is a Type 1 diabetic on insulin. Nurse is requesting a sliding scale to be written up.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">📌 Problem List</div>
+          <div class="card-body">
+            <ol style="margin-left:18px;line-height:2">
+              <li>Axillary abscess — <strong>for incision &amp; drainage tomorrow (elective)</strong></li>
+              <li>Type 1 Diabetes Mellitus (diagnosed age 10) — on basal bolus insulin</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">🩺 Clerking Summary</div>
+          <div class="card-body">
+            <div class="data-grid">
+              <div class="data-item"><div class="di-label">Presenting Complaint</div><div class="di-value" style="font-size:14px">Axillary abscess for I&D</div></div>
+              <div class="data-item"><div class="di-label">PMHx</div><div class="di-value" style="font-size:14px">Type 1 DM</div></div>
+              <div class="data-item"><div class="di-label">Allergies</div><div class="di-value" style="font-size:14px;color:var(--green)">NKDA</div></div>
+              <div class="data-item"><div class="di-label">Eating &amp; Drinking</div><div class="di-value flag-amber" style="font-size:14px">NBM from midnight</div></div>
+            </div>
+            <div class="section-divider"></div>
+            <p style="font-size:13px;color:var(--muted)">Patient is feeling well. Systemically well. No signs of sepsis. Abscess site tender but localised.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">ℹ️ Background &amp; Social</div>
+          <div class="card-body" style="font-size:13px;line-height:1.8">
+            <strong>Social:</strong> Lives independently. Works full-time.<br>
+            <strong>FHx:</strong> Nil relevant.<br>
+            <strong>Smoking:</strong> Non-smoker. &nbsp;<strong>Alcohol:</strong> Occasional.
+          </div>
+        </div>
+
+      </div>
+
+      <!-- OBSERVATIONS -->
+      <div id="p1-obs" class="content-section">
+        <div class="card">
+          <div class="card-header">📈 Current Observations</div>
+          <div class="card-body">
+            <div class="obs-grid">
+              <div class="obs-cell oc-green"><div class="oc-label">Temp</div><div class="oc-value">37.2</div><div class="oc-unit">°C</div></div>
+              <div class="obs-cell oc-green"><div class="oc-label">BP</div><div class="oc-value">110/80</div><div class="oc-unit">mmHg</div></div>
+              <div class="obs-cell oc-green"><div class="oc-label">Heart Rate</div><div class="oc-value">78</div><div class="oc-unit">bpm</div></div>
+              <div class="obs-cell oc-green"><div class="oc-label">SpO₂</div><div class="oc-value">100%</div><div class="oc-unit">on air</div></div>
+              <div class="obs-cell oc-green"><div class="oc-label">RR</div><div class="oc-value">15</div><div class="oc-unit">breaths/min</div></div>
+              <div class="obs-cell oc-amber"><div class="oc-label">CBG</div><div class="oc-value">11</div><div class="oc-unit">mmol/L</div></div>
+            </div>
+            <div class="section-divider"></div>
+            <p style="font-size:12px;color:var(--muted)">NEWS score 0. CBG mildly elevated — patient is NBM and on basal insulin only. Sliding scale requested.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- WARD NOTES -->
+      <div id="p1-notes" class="content-section">
+        <div class="card">
+          <div class="card-header">📝 Ward Round Notes</div>
+          <div class="card-body">
+
+            <div class="wre">
+              <div class="wre-meta">
+                <span>Today, 10:00</span>
+                <span><strong>Dr Fuller</strong> · FY1</span>
+                <span>PTWR — Dr Hanson</span>
+              </div>
+              <p><strong>PC:</strong> Elective admission for incision and drainage of axillary abscess.</p>
+              <p><strong>Background:</strong> Type 1 Diabetes diagnosed age 10. Feeling well.</p>
+              <p><strong>O/E:</strong> Temp 37.2°C · BP 110/80 · HR 78 · SpO₂ 100% OA · CBG 8 mmol/L</p>
+              <p><strong>Plan:</strong></p>
+              <ul>
+                <li>Proceed to theatre tomorrow for I&D</li>
+                <li>NBM from midnight</li>
+                <li>Insulin sliding scale required overnight</li>
+                <li>Continue long-acting insulin as per usual regimen</li>
+              </ul>
+            </div>
+
+            <div class="alert-box amber">
+              <span class="ai">⚠️</span>
+              <div><strong>Nursing note (today, nursing staff):</strong> Patient NBM. CBG now 11 mmol/L. No sliding scale prescribed yet. Please review and prescribe. Usual insulin dosing regimen is documented in the drug chart.</div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- DRUG CHART -->
+      <div id="p1-drugs" class="content-section">
+        <div class="card">
+          <div class="card-header">💊 Drug Chart</div>
+          <div class="card-body">
+            <div class="alert-box blue" style="margin-bottom:14px">
+              <span class="ai">ℹ️</span>
+              <div>Usual basal bolus regimen below. Patient is currently <strong>NBM</strong> — bolus insulin is held. <strong>Sliding scale not yet prescribed.</strong></div>
+            </div>
+            <table class="drug-table">
+              <thead>
+                <tr>
+                  <th>Drug</th>
+                  <th>Dose</th>
+                  <th>Route</th>
+                  <th>Frequency</th>
+                  <th>Type</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Insulin Glargine (Lantus)</strong></td>
+                  <td>See notes</td>
+                  <td>SC</td>
+                  <td>Once daily (night)</td>
+                  <td><span class="drug-badge db-regular">Regular</span></td>
+                  <td>Dose in notes — continue even when NBM</td>
+                </tr>
+                <tr>
+                  <td><strong>Insulin Aspart (NovoRapid)</strong></td>
+                  <td>See notes</td>
+                  <td>SC</td>
+                  <td>With meals (TDS)</td>
+                  <td><span class="drug-badge db-regular">Regular</span></td>
+                  <td><span style="color:var(--amber);font-weight:600">HOLD while NBM</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Insulin sliding scale</strong></td>
+                  <td>—</td>
+                  <td>SC / IV</td>
+                  <td>Per protocol</td>
+                  <td><span class="drug-badge db-stat">⚠ NOT YET PRESCRIBED</span></td>
+                  <td>Action required — see trust guideline</td>
+                </tr>
+                <tr>
+                  <td>IV fluids (0.9% NaCl with glucose)</td>
+                  <td>—</td>
+                  <td>IV</td>
+                  <td>Per sliding scale protocol</td>
+                  <td><span class="drug-badge db-prn">PRN</span></td>
+                  <td>To accompany sliding scale</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="section-divider"></div>
+            <p style="font-size:12px;color:var(--muted)">⚠ No known drug allergies (NKDA). Refer to trust intranet for insulin sliding scale protocol.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULTS -->
+      <div id="p1-results" class="content-section">
+        <div class="card">
+          <div class="card-header">🔬 Blood Results</div>
+          <div class="card-body">
+            <p style="font-size:13px;color:var(--muted);margin-bottom:14px">No formal bloods taken on this admission (elective, well patient). Capillary blood glucose monitoring in place.</p>
+            <div class="data-grid">
+              <div class="data-item"><div class="di-label">CBG (on admission)</div><div class="di-value">8.0 <span class="di-unit">mmol/L</span></div></div>
+              <div class="data-item"><div class="di-label">CBG (current)</div><div class="di-value flag-amber">11.0 <span class="di-unit">mmol/L</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PATIENT 2 — JESSICA RADIKOVIC (Scenario 2)
+════════════════════════════════════════════════════════ -->
+<div id="p2" class="patient-panel">
+
+  <div class="pt-header">
+    <div>
+      <div class="pt-name">Jessica Radikovic</div>
+      <div style="font-size:12px;opacity:0.7;margin-top:2px;">Female · DOB: 15/06/1955 · Age: 71</div>
+    </div>
+    <div class="pt-meta">
+      <div class="pt-meta-item"><span class="label">Hospital No</span><span class="value">674238</span></div>
+      <div class="pt-meta-item"><span class="label">Consultant</span><span class="value">Dr Glynn</span></div>
+      <div class="pt-meta-item"><span class="label">Admission</span><span class="value">Today (emergency)</span></div>
+      <div class="pt-meta-item"><span class="label">Specialty</span><span class="value">Endocrinology / Gen Med</span></div>
+    </div>
+    <div class="ward-badge">🏥 Ward 11E</div>
+  </div>
+
+  <div class="news-bar news-high">
+    <span class="news-dot"></span>
+    NEWS Score: HIGH — Patient deteriorating · Becoming more confused and restless
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar" id="p2-sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Patient</div>
+        <button class="sidebar-link active" onclick="switchSection('p2','overview',this)">Overview</button>
+        <button class="sidebar-link" onclick="switchSection('p2','obs',this)">Observations</button>
+        <button class="sidebar-link" onclick="switchSection('p2','notes',this)">Ward Notes</button>
+        <button class="sidebar-link" onclick="switchSection('p2','drugs',this)">Drug Chart</button>
+        <button class="sidebar-link" onclick="switchSection('p2','results',this)">Results</button>
+      </div>
+    </aside>
+
+    <main class="main">
+
+      <!-- OVERVIEW -->
+      <div id="p2-overview" class="content-section active">
+
+        <div class="alert-box red">
+          <span class="ai">🚨</span>
+          <div><strong>Nursing concern:</strong> Patient admitted with reduced oral intake and confusion. Now becoming <strong>more restless and confused</strong>. Please come and review urgently.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">📌 Problem List</div>
+          <div class="card-body">
+            <ol style="margin-left:18px;line-height:2">
+              <li>Confusion and reduced oral intake — <strong>?cause (AKI vs electrolyte disturbance vs medication)</strong></li>
+              <li>Acute Kidney Injury (results pending / see Results tab)</li>
+              <li>Type 2 Diabetes Mellitus</li>
+              <li>Stage 3 CKD (baseline)</li>
+              <li>Hypertension — on Ramipril 10mg (started 1 month ago)</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">🩺 Clerking Summary — Med Reg On Call</div>
+          <div class="card-body">
+            <p style="margin-bottom:10px;font-size:13px"><strong>PC:</strong> 4-day history of confusion and reduced oral intake</p>
+            <div class="data-grid">
+              <div class="data-item"><div class="di-label">Chest Pain</div><div class="di-value" style="font-size:13px">None</div></div>
+              <div class="data-item"><div class="di-label">Abdo Pain</div><div class="di-value" style="font-size:13px">None</div></div>
+              <div class="data-item"><div class="di-label">Fever</div><div class="di-value" style="font-size:13px">None</div></div>
+              <div class="data-item"><div class="di-label">Urine</div><div class="di-value flag-amber" style="font-size:13px">Dark — no dysuria</div></div>
+              <div class="data-item"><div class="di-label">FAST</div><div class="di-value flag-green" style="font-size:13px">Negative</div></div>
+              <div class="data-item"><div class="di-label">Focal neurology</div><div class="di-value" style="font-size:13px">None</div></div>
+            </div>
+            <div class="section-divider"></div>
+            <p style="font-size:13px"><strong>O/E:</strong> Confused (GCS 14) · Dry mucous membranes · Normal chest · HS 1+2+0 · Abdomen SNT · Normal bowel sounds</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">ℹ️ Background &amp; Social</div>
+          <div class="card-body" style="font-size:13px;line-height:2">
+            <strong>PMHx:</strong> T2DM · Stage 3 CKD · Hypertension<br>
+            <strong>DHx:</strong> Ramipril 10mg OD (started 1 month ago) · Metformin 1g BD<br>
+            <strong>Allergies:</strong> <span style="color:var(--green);font-weight:600">NKDA</span><br>
+            <strong>Social:</strong> Unemployed · Non-smoker · No alcohol · Lives with husband · Carer BD (washing/dressing) · Two older children (not living with her)<br>
+            <strong>FHx:</strong> Nil relevant
+          </div>
+        </div>
+
+      </div>
+
+      <!-- OBSERVATIONS -->
+      <div id="p2-obs" class="content-section">
+        <div class="card">
+          <div class="card-header">📈 Current Observations</div>
+          <div class="card-body">
+            <div class="obs-grid">
+              <div class="obs-cell oc-green"><div class="oc-label">Temp</div><div class="oc-value">37.2</div><div class="oc-unit">°C</div></div>
+              <div class="obs-cell oc-red"><div class="oc-label">BP</div><div class="oc-value">100/61</div><div class="oc-unit">mmHg</div></div>
+              <div class="obs-cell oc-red"><div class="oc-label">Heart Rate</div><div class="oc-value">125</div><div class="oc-unit">bpm</div></div>
+              <div class="obs-cell oc-green"><div class="oc-label">SpO₂</div><div class="oc-value">97%</div><div class="oc-unit">on air</div></div>
+              <div class="obs-cell oc-amber"><div class="oc-label">RR</div><div class="oc-value">25</div><div class="oc-unit">breaths/min</div></div>
+              <div class="obs-cell oc-red"><div class="oc-label">GCS</div><div class="oc-value">14</div><div class="oc-unit">/15</div></div>
+            </div>
+            <div class="section-divider"></div>
+            <div class="alert-box red">
+              <span class="ai">🚨</span>
+              <div>Hypotensive, tachycardic, tachypnoeic, confused — this patient requires <strong>urgent review</strong>. Consider AKI, sepsis, haemodynamic compromise.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- WARD NOTES -->
+      <div id="p2-notes" class="content-section">
+        <div class="card">
+          <div class="card-header">📝 Ward Round Notes</div>
+          <div class="card-body">
+
+            <div class="wre">
+              <div class="wre-meta">
+                <span>Today, 19:00</span>
+                <span><strong>Dr Glynn</strong> · ST6 Endocrinology · Bleep 009</span>
+                <span>Medical Reg on Call</span>
+              </div>
+              <p><strong>PC:</strong> Reduced oral intake and confusion. 4/7 history.</p>
+              <p><strong>BG:</strong> T2DM, Stage 3 CKD, HTN</p>
+              <p><strong>O/E:</strong> Confused GCS 14 · Dry MM · Normal chest · HS1+2+0 · Abdomen SNT</p>
+              <p><strong>Plan:</strong></p>
+              <ul>
+                <li>500ml NaCl 0.9% over 15 minutes (fluid bolus)</li>
+                <li>1L Hartmann's over 8 hours (maintenance)</li>
+                <li>Chase blood results: FBC, U&amp;E, LFT, CRP</li>
+                <li>Urine MC&amp;S</li>
+                <li>Blood cultures if spikes temperature (&gt;38°C)</li>
+                <li>Prophylactic enoxaparin 40mg SC</li>
+                <li>Strict fluid balance</li>
+              </ul>
+            </div>
+
+            <div class="alert-box red" style="margin-top:12px">
+              <span class="ai">🚨</span>
+              <div><strong>Nursing note (current):</strong> Patient becoming <strong>more restless and confused</strong> since initial review. Fluid bolus running. Blood results now available — please review <strong>urgently</strong>. See Results tab.</div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- DRUG CHART -->
+      <div id="p2-drugs" class="content-section">
+        <div class="card">
+          <div class="card-header">💊 Drug Chart</div>
+          <div class="card-body">
+            <div class="alert-box amber" style="margin-bottom:14px">
+              <span class="ai">⚠️</span>
+              <div>Note: <strong>Ramipril 10mg</strong> was started 1 month ago. Consider whether this should be held in context of AKI and hypotension. <strong>Metformin</strong> should be reviewed in AKI.</div>
+            </div>
+            <table class="drug-table">
+              <thead>
+                <tr>
+                  <th>Drug</th>
+                  <th>Dose</th>
+                  <th>Route</th>
+                  <th>Frequency</th>
+                  <th>Type</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Ramipril</strong></td>
+                  <td>10mg</td>
+                  <td>PO</td>
+                  <td>Once daily</td>
+                  <td><span class="drug-badge db-regular">Regular</span></td>
+                  <td><span style="color:var(--red);font-weight:600">⚠ Review — started 1 month ago · AKI risk</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Metformin</strong></td>
+                  <td>1g</td>
+                  <td>PO</td>
+                  <td>BD</td>
+                  <td><span class="drug-badge db-regular">Regular</span></td>
+                  <td><span style="color:var(--red);font-weight:600">⚠ Review — contraindicated in AKI</span></td>
+                </tr>
+                <tr>
+                  <td>NaCl 0.9% (fluid bolus)</td>
+                  <td>500ml</td>
+                  <td>IV</td>
+                  <td>Over 15 min (STAT)</td>
+                  <td><span class="drug-badge db-stat">Stat</span></td>
+                  <td>Prescribed by Dr Glynn</td>
+                </tr>
+                <tr>
+                  <td>Hartmann's solution</td>
+                  <td>1L</td>
+                  <td>IV</td>
+                  <td>Over 8 hours</td>
+                  <td><span class="drug-badge db-regular">Regular</span></td>
+                  <td>Maintenance fluids</td>
+                </tr>
+                <tr>
+                  <td>Enoxaparin</td>
+                  <td>40mg</td>
+                  <td>SC</td>
+                  <td>Once daily</td>
+                  <td><span class="drug-badge db-regular">Regular</span></td>
+                  <td>VTE prophylaxis — review dose in AKI</td>
+                </tr>
+              </tbody>
+            </table>
+            <p style="font-size:12px;color:var(--muted);margin-top:10px">NKDA confirmed.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULTS -->
+      <div id="p2-results" class="content-section">
+        <div class="card">
+          <div class="card-header">🔬 Blood Results — U&amp;E (Today)</div>
+          <div class="card-body">
+            <div class="alert-box red" style="margin-bottom:14px">
+              <span class="ai">🚨</span>
+              <div>Critically abnormal results. <strong>K⁺ 6.8 mmol/L</strong> — hyperkalaemia. <strong>Creatinine 420 µmol/L</strong> — severe AKI. Urgent review required.</div>
+            </div>
+            <div class="data-grid">
+              <div class="data-item"><div class="di-label">Sodium (Na⁺)</div><div class="di-value">144 <span class="di-unit">mmol/L</span></div><div style="font-size:11px;color:var(--muted)">(134–144)</div></div>
+              <div class="data-item"><div class="di-label">Potassium (K⁺)</div><div class="di-value flag-red">6.8 <span class="di-unit">mmol/L</span></div><div style="font-size:11px;color:var(--red)">⚠ HIGH (3.5–5.0)</div></div>
+              <div class="data-item"><div class="di-label">Urea</div><div class="di-value flag-red">32 <span class="di-unit">mmol/L</span></div><div style="font-size:11px;color:var(--red)">⚠ HIGH (2–8)</div></div>
+              <div class="data-item"><div class="di-label">Creatinine</div><div class="di-value flag-red">420 <span class="di-unit">µmol/L</span></div><div style="font-size:11px;color:var(--red)">⚠ SEVERELY RAISED</div></div>
+            </div>
+            <div class="section-divider"></div>
+            <div class="data-grid">
+              <div class="data-item"><div class="di-label">FBC</div><div class="di-value" style="font-size:13px;color:var(--amber)">Pending</div></div>
+              <div class="data-item"><div class="di-label">LFTs</div><div class="di-value" style="font-size:13px;color:var(--amber)">Pending</div></div>
+              <div class="data-item"><div class="di-label">CRP</div><div class="di-value" style="font-size:13px;color:var(--amber)">Pending</div></div>
+              <div class="data-item"><div class="di-label">Urine MC&S</div><div class="di-value" style="font-size:13px;color:var(--amber)">Sent</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════ -->
+<script>
+function switchPatient(patientId, btn) {
+  document.querySelectorAll('.patient-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.pt-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(patientId).classList.add('active');
+  btn.classList.add('active');
+}
+
+function switchSection(patientId, sectionId, btn) {
+  const panel = document.getElementById(patientId);
+  panel.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+  panel.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+  document.getElementById(patientId + '-' + sectionId).classList.add('active');
+  btn.classList.add('active');
+}
+</script>
+
+</body>
+</html>
